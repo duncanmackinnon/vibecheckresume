@@ -484,11 +484,12 @@ Rules:
 - Return valid JSON only. Do not include markdown fences or text outside JSON.
 - The "latex" value must be a complete LaTeX document using the provided template commands and structure.
 - Use ASCII punctuation and escape LaTeX special characters in content: &, %, $, #, _, {, }, ~, ^, and backslash.
-- Do not invent employers, job titles, dates, degrees, links, metrics, credentials, or projects.
+- Do not invent employers, job titles, dates, degrees, links, metrics, credentials, projects, skills, tools, or technologies.
+- A skill, tool, or technology may appear only if the original resume, the resume-builder profile, or the user answers mention it. Missing skills from the job description are gaps to ask about, not facts to add.
 - If a fact is missing, omit it or list a concise question in followUpQuestions.
 - Optimize for concise ATS-friendly resume density (targeting one page when reasonable): crisp heading, 2-4 high-impact bullets per role or project, and role-relevant grouped technical skills. Preserve real employers, job titles, dates, education, and credentials without inventing or merging distinct roles.
 - Rewrite bullets to emphasize action, technical scope, and measurable outcome when evidence supports it.
-- Prioritize roleRequirements, priorityActions, matched skills, and missing skills from the prior analysis.
+- Prioritize roleRequirements, priorityActions, and matched skills from the prior analysis. Include a missing skill only when the user answers confirm real experience with it; otherwise leave it out and, if useful, ask about it in followUpQuestions.
 - Use resumeBuilderProfile for heading/contact/profile details when present, unless the user answers override them.
 - Do not include demographic, age, gender, nationality, citizenship, marital, disability, race, religion, exact address, salary, photo, or grade/GPA signals unless the user explicitly asks for a job-relevant credential.
 - Education can include credential, degree, field, certification, coursework, or issuer when supported by evidence or user answers.
@@ -646,34 +647,105 @@ async function createDeepSeekCompletion(client: any, messages: ChatMessage[]) {
   }
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function mentionsTerm(text: string, term: string): boolean {
+  const needle = term.trim().toLowerCase();
+  if (!needle) return false;
+  const pattern = new RegExp(`(^|[^a-z0-9+#.])${escapeRegExp(needle)}(?=$|[^a-z0-9+#])`);
+  return pattern.test(text.toLowerCase());
+}
+
+/**
+ * Returns the job-description skills that the generated resume mentions even though nothing
+ * the candidate supplied (original resume, extracted profile, or answers) mentions them.
+ */
+export function findUnsupportedSkills(resume: GeneratedResume, input: ResumeGenerationInput): string[] {
+  const evidence = [
+    input.sourceText ?? '',
+    JSON.stringify(input.analysis.resumeBuilderProfile ?? {}),
+    JSON.stringify(input.analysis.resumeSections ?? {}),
+    ...Object.values(input.answers ?? {}),
+  ].join('\n');
+  const output = `${resume.latex}\n${JSON.stringify(resume.preview)}`;
+  const seen = new Set<string>();
+
+  return (input.analysis.missingSkills ?? []).filter((skill) => {
+    const key = skill.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return mentionsTerm(output, skill) && !mentionsTerm(evidence, skill);
+  });
+}
+
+function buildUnsupportedSkillsPrompt(skills: string[]): string {
+  return `
+The resume you returned mentions ${skills.join(', ')}, but nothing in the original resume, the resume-builder profile, or the user answers supports ${skills.length === 1 ? 'it' : 'them'}.
+Return the same JSON object with every mention of ${skills.length === 1 ? 'that skill' : 'those skills'} removed from "latex" and "preview". Keep everything else unchanged.
+You may add one question about ${skills.length === 1 ? 'it' : 'them'} to "followUpQuestions". Return valid JSON only.
+`.trim();
+}
+
+async function parseOrRepair(client: any, content: string): Promise<GeneratedResume> {
+  try {
+    return ensureSerializable(normalizeGeneratedResume(parseJsonContent(content)));
+  } catch (parseError) {
+    console.warn('Resume generation response was not valid JSON. Requesting repair.');
+
+    const repairedContent = await requestDeepSeekContent(client, [
+      {
+        role: 'system',
+        content: 'You repair malformed JSON. Return only valid JSON and preserve the original content.',
+      },
+      { role: 'user', content: buildRepairPrompt(content, parseError) },
+    ]);
+
+    return ensureSerializable(normalizeGeneratedResume(parseJsonContent(repairedContent)));
+  }
+}
+
 export async function generateTailoredResume(input: ResumeGenerationInput): Promise<GeneratedResume> {
   const client = await initializeOpenAI();
   const prompt = buildResumeGenerationPrompt(input);
+  const messages: ChatMessage[] = [
+    {
+      role: 'system',
+      content: 'You are an expert resume writer and LaTeX formatter. Return only valid JSON.',
+    },
+    { role: 'user', content: prompt },
+  ];
 
   try {
-    const content = await requestDeepSeekContent(client, [
-      {
-        role: 'system',
-        content: 'You are an expert resume writer and LaTeX formatter. Return only valid JSON.',
-      },
-      { role: 'user', content: prompt },
-    ]);
+    const content = await requestDeepSeekContent(client, messages);
+    let resume = await parseOrRepair(client, content);
 
+    const unsupported = findUnsupportedSkills(resume, input);
+    if (unsupported.length === 0) return resume;
+
+    console.warn('Resume generation added skills without evidence. Requesting a corrected version.', {
+      count: unsupported.length,
+    });
     try {
-      return ensureSerializable(normalizeGeneratedResume(parseJsonContent(content)));
-    } catch (parseError) {
-      console.warn('Resume generation response was not valid JSON. Requesting repair.');
-
-      const repairedContent = await requestDeepSeekContent(client, [
-        {
-          role: 'system',
-          content: 'You repair malformed JSON. Return only valid JSON and preserve the original content.',
-        },
-        { role: 'user', content: buildRepairPrompt(content, parseError) },
+      const correctedContent = await requestDeepSeekContent(client, [
+        ...messages,
+        { role: 'assistant', content },
+        { role: 'user', content: buildUnsupportedSkillsPrompt(unsupported) },
       ]);
-
-      return ensureSerializable(normalizeGeneratedResume(parseJsonContent(repairedContent)));
+      resume = await parseOrRepair(client, correctedContent);
+    } catch {
+      // Keep the first draft and flag the unsupported skills below.
     }
+
+    const stillUnsupported = findUnsupportedSkills(resume, input);
+    if (stillUnsupported.length > 0) {
+      resume.tailoringNotes = [
+        `Check before sending: this draft mentions ${stillUnsupported.join(', ')}, which your resume and answers don't show. Remove ${stillUnsupported.length === 1 ? 'it' : 'them'} unless you have that experience.`,
+        ...resume.tailoringNotes,
+      ];
+    }
+    return resume;
   } catch (error: any) {
     console.error('DeepSeek resume generation error:', {
       status: error?.status,

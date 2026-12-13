@@ -34,11 +34,11 @@ export interface ProjectAnalysis {
 export async function analyzeProject(includeQuality = false): Promise<ProjectAnalysis> {
   // Analyze existing functionality
   const testResume = await fs.readFile(
-    path.join(process.cwd(), 'test-resume.txt'),
+    path.join(process.cwd(), 'src/test/fixtures/sample-resume.txt'),
     'utf-8'
   );
   const testJob = await fs.readFile(
-    path.join(process.cwd(), 'test-job-description.txt'),
+    path.join(process.cwd(), 'src/test/fixtures/sample-job-description.txt'),
     'utf-8'
   );
 

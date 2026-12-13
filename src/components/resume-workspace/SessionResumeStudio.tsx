@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, BookmarkPlus, ClipboardPaste, FileCheck2, FileText, RotateCcw, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookmarkPlus, ClipboardPaste, FileCheck2, FileText, RotateCcw, Sparkles, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Analysis, GeneratedResume, ResumeGenerationAnswers } from '@/app/types';
 import { createInitialResumeGenerationAnswers } from '@/app/lib/resumeGeneratorQuestions';
@@ -24,6 +24,12 @@ import {
   type SessionSourceResume,
 } from '@/lib/onboarding/session';
 import { PENDING_BUNDLE_KEY } from '@/components/auth/WorkspaceAccess';
+import {
+  SAMPLE_JOB_DESCRIPTION,
+  SAMPLE_RESUME_FILENAME,
+  SAMPLE_RESUME_TEXT,
+  SAMPLE_ROLE_TITLE,
+} from '@/lib/samples/sampleResume';
 import AnalysisResult from '@/components/AnalysisResult';
 import ResumeGenerator from '@/components/ResumeGenerator';
 import ResumePreview from '@/components/ResumePreview';
@@ -304,6 +310,31 @@ export default function SessionResumeStudio({
     setShowPaste(false);
     setError('');
     toast.success('Resume text loaded');
+  }
+
+  function loadSampleResume() {
+    const parsedDoc = parseTextResume(SAMPLE_RESUME_TEXT);
+    const nextSource: SessionSourceResume = {
+      schemaVersion: 1,
+      filename: SAMPLE_RESUME_FILENAME,
+      mimeType: 'text/plain',
+      origin: 'upload',
+      text: SAMPLE_RESUME_TEXT,
+      parsedResume: parsedDoc,
+      suggestedRoles: parsedDoc.suggestedRoles,
+      updatedAt: new Date().toISOString(),
+    };
+    writeSessionSourceResume(nextSource);
+    setSource(nextSource);
+    setUploadedFile(null);
+    setSelectedSourceResumeId(null);
+    setShowPaste(false);
+    if (!jobDescription.trim()) {
+      setJobDescription(SAMPLE_JOB_DESCRIPTION);
+      setRoleTitle((prev) => prev || SAMPLE_ROLE_TITLE);
+    }
+    setError('');
+    toast.success('Sample resume loaded');
   }
 
   function keepCurrentResume() {
@@ -724,9 +755,20 @@ export default function SessionResumeStudio({
               </div>
             </div>
           ) : (
-            <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white/60 px-4 py-3 text-sm text-slate-600">
-              Upload a {RESUME_FORMAT_SUMMARY} resume, pick a saved library resume, or paste your resume text above to begin.
-            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-white/60 px-4 py-3 text-sm text-slate-600">
+              <p>
+                Upload a {RESUME_FORMAT_SUMMARY} resume, pick a saved library resume, or paste your resume text above to begin.
+              </p>
+              <button
+                type="button"
+                className="clay-secondary-button flex items-center gap-2 px-4 py-2 text-sm font-semibold"
+                disabled={Boolean(busy)}
+                onClick={loadSampleResume}
+              >
+                <Sparkles size={15} aria-hidden="true" />
+                Try with a sample resume
+              </button>
+            </div>
           )}
 
           <label className="mt-5 block text-sm font-semibold text-slate-800">

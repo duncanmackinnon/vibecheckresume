@@ -14,8 +14,8 @@ export const defaultTestConfig: TestConfig = {
  * Test file paths
  */
 export const testPaths = {
-  resume: './test-resume.txt',
-  jobDescription: './test-job-description.txt',
+  resume: './src/test/fixtures/sample-resume.txt',
+  jobDescription: './src/test/fixtures/sample-job-description.txt',
   mockData: './src/test/mockData',
   fixtures: './src/test/fixtures'
 };

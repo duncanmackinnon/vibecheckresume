@@ -1,5 +1,9 @@
 # VibeCheck
 
+Paste a resume and a job posting, and VibeCheck scores how well they fit, shows which requirements the resume covers, and builds a tailored resume that only uses facts you supplied. A job tracker keeps saved jobs, resume versions and next steps in one place.
+
+**Live demo:** [vibecheckresume.vercel.app/analyze](https://vibecheckresume.vercel.app/analyze) works without an account.
+
 A private job-search workspace with guided onboarding, sourced job discovery, an application board, tasks and interviews, saved resumes, and optional website AI. The core workflow is save a job, tailor a resume, and track the next step.
 
 The tracker uses Next.js 16 / React 19, first-party PostgreSQL authentication (`scrypt` + signed session cookies) alongside optional Auth0 OIDC, Supabase PostgreSQL (or embedded PGlite) and private Storage. DeepSeek handles resume AI; the optional website assistant and job discovery use a server-owned OpenAI API key with separate API billing. Users do not link ChatGPT subscriptions. See the [full system architecture](docs/ARCHITECTURE.md) and [hosted product scope and alternative methods](docs/HOSTED_PRODUCT_PLAN.md). The supported [ChatGPT MCP plugin](docs/CHATGPT_MCP_SETUP.md) is an optional advanced connection, outside the core launch requirements.

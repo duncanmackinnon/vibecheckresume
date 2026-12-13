@@ -67,3 +67,6 @@ firebase-debug.log*
 /artifacts/
 
 /.data/
+
+# Output of npm run analyze
+project-analysis-report.json
